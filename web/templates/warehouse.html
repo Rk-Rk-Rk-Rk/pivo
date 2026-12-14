@@ -1,0 +1,217 @@
+{% extends "base.html" %}
+{% block title %}Склад и техкарты — Магазин разливного пива и шаурмы{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <div class="page-head-titles">
+        <h1>Склад и технологические карты</h1>
+        <p class="page-subtitle">Контроль остатков сырья, тары, снеков и рецептурных норм списания</p>
+    </div>
+</div>
+
+<div class="page-body warehouse-grid">
+    <!-- Левая панель: Складские остатки -->
+    <section class="panel">
+        <div class="panel-header">
+            <h2 class="panel-title">Складские остатки ({{ stock_items | length }})</h2>
+            <form method="get" action="{{ url_for('warehouse_page') }}" class="form-inline">
+                <input type="text" name="q" value="{{ search }}" placeholder="Поиск...">
+                <label class="checkbox-label">
+                    <input type="checkbox" name="low_only" value="1" {% if low_only %}checked{% endif %}>
+                    <span>Дефицит</span>
+                </label>
+                {% if filter_product_id %}
+                    <input type="hidden" name="product_id" value="{{ filter_product_id }}">
+                {% endif %}
+                <button type="submit" class="btn btn-sm">ОК</button>
+                {% if low_only or search %}
+                    <a href="{{ url_for('warehouse_page') }}" class="btn btn-sm">Сброс</a>
+                {% endif %}
+            </form>
+        </div>
+
+        <div class="panel-subbar">
+            <form method="post"
+                  action="{% if edit_stock %}{{ url_for('warehouse_stock_edit', stock_item_id=edit_stock.stock_item_id) }}{% else %}{{ url_for('warehouse_stock_create') }}{% endif %}"
+                  class="stock-add-grid">
+                <div class="form-field">
+                    <label for="st-name">{% if edit_stock %}Позиция #{{ edit_stock.stock_item_id }}{% else %}Новая позиция{% endif %}</label>
+                    <input id="st-name" type="text" name="name" required placeholder="Название"
+                           value="{{ edit_stock.name if edit_stock else '' }}">
+                </div>
+                <div class="form-field">
+                    <label for="st-type">Тип</label>
+                    <select id="st-type" name="item_type">
+                        {% for it in stock_types %}
+                            <option value="{{ it }}" {% if edit_stock and edit_stock.item_type == it %}selected{% endif %}>{{ it }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-field">
+                    <label for="st-unit">Ед.</label>
+                    <input id="st-unit" type="text" name="unit" required value="{{ edit_stock.unit if edit_stock else 'кг' }}">
+                </div>
+                <div class="form-field">
+                    <label for="st-cur">Остаток</label>
+                    <input id="st-cur" type="number" step="0.01" min="0" name="current_qty" required
+                           value="{{ edit_stock.current_qty if edit_stock else '0' }}">
+                </div>
+                <div class="form-field">
+                    <label for="st-min">Мин.</label>
+                    <input id="st-min" type="number" step="0.01" min="0" name="min_qty"
+                           value="{{ edit_stock.min_qty if edit_stock and edit_stock.min_qty is not none else '' }}">
+                </div>
+                <div class="form-field">
+                    <div class="actions-cell">
+                        <button type="submit" class="btn btn-primary btn-sm">{% if edit_stock %}Сохр.{% else %}Добавить{% endif %}</button>
+                        {% if edit_stock %}
+                            <a href="{{ url_for('warehouse_page') }}" class="btn btn-sm">Отмена</a>
+                        {% endif %}
+                    </div>
+                </div>
+            </form>
+        </div>
+
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Складские остатки" data-scroll-key="warehouse_stock">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Наименование</th>
+                        <th>Тип</th>
+                        <th class="num">Остаток</th>
+                        <th class="num">Мин.</th>
+                        <th>Статус</th>
+                        <th>Действия</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for s in stock_items %}
+                        <tr class="{% if s.is_low %}row-low{% endif %}">
+                            <td><strong>{{ s.name }}</strong></td>
+                            <td>{{ s.item_type }}</td>
+                            <td class="num"><strong>{{ s.current_qty | qty }} {{ s.unit }}</strong></td>
+                            <td class="num">{{ s.min_qty | qty if s.min_qty is not none else '—' }}</td>
+                            <td>
+                                {% if s.is_low %}
+                                    <span class="badge badge-bad">Мало (-{{ s.deficit_qty | qty }})</span>
+                                {% else %}
+                                    <span class="badge badge-ok">Норма</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                <div class="actions-cell">
+                                    <a href="{{ url_for('warehouse_page', edit_stock=s.stock_item_id, low_only=1 if low_only else None, q=search or None) }}" class="btn btn-sm">Изм.</a>
+                                    <form method="post" action="{{ url_for('warehouse_stock_delete', stock_item_id=s.stock_item_id) }}">
+                                        <button type="submit" class="btn btn-sm btn-danger">Удал.</button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                    {% else %}
+                        <tr>
+                            <td colspan="6" class="muted">Складские позиции не найдены.</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <!-- Правая панель: Технологические карты -->
+    <section class="panel">
+        <div class="panel-header">
+            <h2 class="panel-title">Техкарты ({{ tech_cards | length }})</h2>
+            <form method="get" action="{{ url_for('warehouse_page') }}" class="form-inline">
+                <select name="product_id" aria-label="Фильтр по товару">
+                    <option value="">Все товары</option>
+                    {% for p in all_products %}
+                        <option value="{{ p.product_id }}" {% if filter_product_id == p.product_id %}selected{% endif %}>
+                            {{ p.name }}
+                        </option>
+                    {% endfor %}
+                </select>
+                <button type="submit" class="btn btn-sm">ОК</button>
+                {% if filter_product_id %}
+                    <a href="{{ url_for('warehouse_page') }}" class="btn btn-sm">Сброс</a>
+                {% endif %}
+            </form>
+        </div>
+
+        <div class="panel-subbar">
+            <form method="post"
+                  action="{% if edit_tc %}{{ url_for('warehouse_tc_edit', tech_card_id=edit_tc.tech_card_id) }}{% else %}{{ url_for('warehouse_tc_create') }}{% endif %}"
+                  class="form-grid-auto">
+                <div class="form-field">
+                    <label for="tc-prod">Товар меню</label>
+                    <select id="tc-prod" name="product_id" required>
+                        {% for p in all_products %}
+                            <option value="{{ p.product_id }}" {% if edit_tc and edit_tc.product_id == p.product_id %}selected{% endif %}>
+                                {{ p.name }} ({{ p.unit }})
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-field">
+                    <label for="tc-stock">Ингредиент</label>
+                    <select id="tc-stock" name="stock_item_id" required>
+                        {% for st in all_stock_items %}
+                            <option value="{{ st.stock_item_id }}" {% if edit_tc and edit_tc.stock_item_id == st.stock_item_id %}selected{% endif %}>
+                                {{ st.name }} ({{ st.unit }})
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-field">
+                    <label for="tc-amount">Расход/ед.</label>
+                    <input id="tc-amount" type="number" step="0.001" min="0.001" name="amount_per_unit" required
+                           value="{{ edit_tc.amount_per_unit if edit_tc else '' }}" placeholder="0.18">
+                </div>
+                <div class="form-field">
+                    <div class="actions-cell">
+                        <button type="submit" class="btn btn-primary btn-sm">{% if edit_tc %}Сохр.{% else %}Добавить{% endif %}</button>
+                        {% if edit_tc %}
+                            <a href="{{ url_for('warehouse_page') }}" class="btn btn-sm">Отмена</a>
+                        {% endif %}
+                    </div>
+                </div>
+            </form>
+        </div>
+
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Технологические карты" data-scroll-key="warehouse_techcards">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Товар</th>
+                        <th>Ингредиент</th>
+                        <th class="num">Расход</th>
+                        <th class="num">На складе</th>
+                        <th>Действия</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for tc in tech_cards %}
+                        <tr>
+                            <td><strong>{{ tc.product_name }}</strong></td>
+                            <td>{{ tc.stock_name }}</td>
+                            <td class="num">{{ tc.amount_per_unit | qty }} {{ tc.stock_unit }}</td>
+                            <td class="num">{{ tc.stock_current_qty | qty }} {{ tc.stock_unit }}</td>
+                            <td>
+                                <div class="actions-cell">
+                                    <a href="{{ url_for('warehouse_page', edit_tc=tc.tech_card_id) }}" class="btn btn-sm">Изм.</a>
+                                    <form method="post" action="{{ url_for('warehouse_tc_delete', tech_card_id=tc.tech_card_id) }}">
+                                        <button type="submit" class="btn btn-sm btn-danger">Удал.</button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                    {% else %}
+                        <tr>
+                            <td colspan="5" class="muted">Техкарты не заданы.</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+</div>
+{% endblock %}

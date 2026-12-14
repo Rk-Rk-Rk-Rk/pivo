@@ -1,0 +1,338 @@
+{% extends "base.html" %}
+{% block title %}Справочники — Магазин разливного пива и шаурмы{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <div class="page-head-titles">
+        <h1>Справочники системы</h1>
+    </div>
+    <div class="subtabs">
+        {% for tab_key, tab_label in tabs %}
+            <a href="{{ url_for('directories_page', tab=tab_key) }}"
+               class="subtab {% if current_tab == tab_key %}active{% endif %}">{{ tab_label }}</a>
+        {% endfor %}
+    </div>
+</div>
+
+<div class="page-body dir-grid">
+    <!-- Левая панель: Таблица записей -->
+    <section class="panel">
+        <div class="panel-header">
+            <h2 class="panel-title">Записи справочника ({{ rows | length }})</h2>
+        </div>
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Записи справочника" data-scroll-key="dir_{{ current_tab }}">
+            <table class="data-table">
+                {% if current_tab == 'products' %}
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Название</th>
+                            <th>Категория</th>
+                            <th>Тип</th>
+                            <th>Ед.</th>
+                            <th class="num">Цена</th>
+                            <th class="num">ABV</th>
+                            <th>В продаже</th>
+                            <th>Действия</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for r in rows %}
+                            <tr>
+                                <td>{{ r.product_id }}</td>
+                                <td><strong>{{ r.name }}</strong></td>
+                                <td>{{ r.category_name }}</td>
+                                <td>{{ r.product_type }}</td>
+                                <td>{{ r.unit }}</td>
+                                <td class="num">{{ r.price | money }}</td>
+                                <td class="num">{% if r.abv is not none %}{{ r.abv }}%{% else %}—{% endif %}</td>
+                                <td>{% if r.is_available %}<span class="badge badge-ok">Да</span>{% else %}<span class="badge badge-bad">Нет</span>{% endif %}</td>
+                                <td>
+                                    <div class="actions-cell">
+                                        <a href="{{ url_for('directories_page', tab='products', edit=r.product_id) }}" class="btn btn-sm">Изм.</a>
+                                        <form method="post" action="{{ url_for('directories_delete', tab='products', item_id=r.product_id) }}">
+                                            <button type="submit" class="btn btn-sm btn-danger">Удал.</button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                {% elif current_tab == 'categories' %}
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Название</th>
+                            <th>Алкогольная (18+)</th>
+                            <th>Действия</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for r in rows %}
+                            <tr>
+                                <td>{{ r.category_id }}</td>
+                                <td><strong>{{ r.name }}</strong></td>
+                                <td>{% if r.is_alcohol %}<span class="badge badge-warn">Да (18+)</span>{% else %}<span class="badge">Нет</span>{% endif %}</td>
+                                <td>
+                                    <div class="actions-cell">
+                                        <a href="{{ url_for('directories_page', tab='categories', edit=r.category_id) }}" class="btn btn-sm">Изм.</a>
+                                        <form method="post" action="{{ url_for('directories_delete', tab='categories', item_id=r.category_id) }}">
+                                            <button type="submit" class="btn btn-sm btn-danger">Удал.</button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                {% elif current_tab == 'suppliers' %}
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Компания</th>
+                            <th>ИНН</th>
+                            <th>Профиль</th>
+                            <th>Телефон</th>
+                            <th>Действия</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for r in rows %}
+                            <tr>
+                                <td>{{ r.supplier_id }}</td>
+                                <td><strong>{{ r.company_name }}</strong></td>
+                                <td>{{ r.inn or '—' }}</td>
+                                <td>{{ r.supply_profile or '—' }}</td>
+                                <td>{{ r.phone or '—' }}</td>
+                                <td>
+                                    <div class="actions-cell">
+                                        <a href="{{ url_for('directories_page', tab='suppliers', edit=r.supplier_id) }}" class="btn btn-sm">Изм.</a>
+                                        <form method="post" action="{{ url_for('directories_delete', tab='suppliers', item_id=r.supplier_id) }}">
+                                            <button type="submit" class="btn btn-sm btn-danger">Удал.</button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                {% elif current_tab == 'employees' %}
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>ФИО</th>
+                            <th>Должность</th>
+                            <th>Телефон</th>
+                            <th>Дата приема</th>
+                            <th>Активен</th>
+                            <th>Действия</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for r in rows %}
+                            <tr>
+                                <td>{{ r.employee_id }}</td>
+                                <td><strong>{{ r.full_name }}</strong></td>
+                                <td>{{ r.role }}</td>
+                                <td>{{ r.phone or '—' }}</td>
+                                <td>{{ r.hire_date | dt if r.hire_date else '—' }}</td>
+                                <td>{% if r.is_active %}<span class="badge badge-ok">Да</span>{% else %}<span class="badge">Нет</span>{% endif %}</td>
+                                <td>
+                                    <div class="actions-cell">
+                                        <a href="{{ url_for('directories_page', tab='employees', edit=r.employee_id) }}" class="btn btn-sm">Изм.</a>
+                                        <form method="post" action="{{ url_for('directories_delete', tab='employees', item_id=r.employee_id) }}">
+                                            <button type="submit" class="btn btn-sm btn-danger">Удал.</button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                {% elif current_tab == 'customers' %}
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>ФИО</th>
+                            <th>Телефон</th>
+                            <th>Дата рождения</th>
+                            <th class="num">Бонусы</th>
+                            <th>Действия</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for r in rows %}
+                            <tr>
+                                <td>{{ r.customer_id }}</td>
+                                <td><strong>{{ r.full_name or '—' }}</strong></td>
+                                <td>{{ r.phone or '—' }}</td>
+                                <td>{{ r.birth_date | dt if r.birth_date else '—' }}</td>
+                                <td class="num"><strong>{{ r.bonus_points or 0 }}</strong></td>
+                                <td>
+                                    <div class="actions-cell">
+                                        <a href="{{ url_for('directories_page', tab='customers', edit=r.customer_id) }}" class="btn btn-sm">Изм.</a>
+                                        <form method="post" action="{{ url_for('directories_delete', tab='customers', item_id=r.customer_id) }}">
+                                            <button type="submit" class="btn btn-sm btn-danger">Удал.</button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                {% endif %}
+            </table>
+        </div>
+    </section>
+
+    <!-- Правая панель: Добавление / Редактирование -->
+    <section class="panel">
+        <div class="panel-header">
+            <h2 class="panel-title">
+                {% if edit_row %}Редактирование{% else %}Новая запись{% endif %}
+            </h2>
+            {% if edit_row %}
+                <a href="{{ url_for('directories_page', tab=current_tab) }}" class="btn btn-sm">Отмена</a>
+            {% endif %}
+        </div>
+        <div class="panel-scroll" data-scroll-key="dir_form_{{ current_tab }}">
+            {% if current_tab == 'products' %}
+                <form method="post"
+                      action="{% if edit_row %}{{ url_for('directories_edit', tab='products', item_id=edit_row.product_id) }}{% else %}{{ url_for('directories_create', tab='products') }}{% endif %}">
+                    <div class="form-field">
+                        <label>Категория</label>
+                        <select name="category_id" required>
+                            {% for c in categories %}
+                                <option value="{{ c.category_id }}" {% if edit_row and edit_row.category_id == c.category_id %}selected{% endif %}>{{ c.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-field">
+                        <label>Название товара</label>
+                        <input type="text" name="name" required value="{{ edit_row.name if edit_row else '' }}">
+                    </div>
+                    <div class="form-grid-2" style="margin-bottom: 8px;">
+                        <div class="form-field">
+                            <label>Тип товара</label>
+                            <select name="product_type">
+                                {% for pt in product_types %}
+                                    <option value="{{ pt }}" {% if edit_row and edit_row.product_type == pt %}selected{% endif %}>{{ pt }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="form-field">
+                            <label>Ед. изм.</label>
+                            <input type="text" name="unit" required value="{{ edit_row.unit if edit_row else 'шт' }}">
+                        </div>
+                    </div>
+                    <div class="form-grid-2" style="margin-bottom: 8px;">
+                        <div class="form-field">
+                            <label>Цена (₽)</label>
+                            <input type="number" step="0.01" min="0" name="price" required value="{{ edit_row.price if edit_row else '' }}">
+                        </div>
+                        <div class="form-field">
+                            <label>ABV (%)</label>
+                            <input type="number" step="0.1" min="0" name="abv" value="{{ edit_row.abv if edit_row and edit_row.abv is not none else '' }}">
+                        </div>
+                    </div>
+                    <div class="form-field">
+                        <label class="checkbox-label">
+                            <input type="checkbox" name="is_available" value="1" {% if not edit_row or edit_row.is_available %}checked{% endif %}>
+                            <span>Доступен в продаже</span>
+                        </label>
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-block">{% if edit_row %}Сохранить изменения{% else %}Добавить товар{% endif %}</button>
+                </form>
+
+            {% elif current_tab == 'categories' %}
+                <form method="post"
+                      action="{% if edit_row %}{{ url_for('directories_edit', tab='categories', item_id=edit_row.category_id) }}{% else %}{{ url_for('directories_create', tab='categories') }}{% endif %}">
+                    <div class="form-field">
+                        <label>Название категории</label>
+                        <input type="text" name="name" required value="{{ edit_row.name if edit_row else '' }}">
+                    </div>
+                    <div class="form-field">
+                        <label class="checkbox-label">
+                            <input type="checkbox" name="is_alcohol" value="1" {% if edit_row and edit_row.is_alcohol %}checked{% endif %}>
+                            <span>Алкогольная продукция (проверка 18+)</span>
+                        </label>
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-block">{% if edit_row %}Сохранить изменения{% else %}Добавить категорию{% endif %}</button>
+                </form>
+
+            {% elif current_tab == 'suppliers' %}
+                <form method="post"
+                      action="{% if edit_row %}{{ url_for('directories_edit', tab='suppliers', item_id=edit_row.supplier_id) }}{% else %}{{ url_for('directories_create', tab='suppliers') }}{% endif %}">
+                    <div class="form-field">
+                        <label>Наименование компании</label>
+                        <input type="text" name="company_name" required value="{{ edit_row.company_name if edit_row else '' }}">
+                    </div>
+                    <div class="form-field">
+                        <label>ИНН (уникальный)</label>
+                        <input type="text" name="inn" maxlength="12" value="{{ edit_row.inn if edit_row and edit_row.inn else '' }}">
+                    </div>
+                    <div class="form-field">
+                        <label>Профиль поставок</label>
+                        <input type="text" name="supply_profile" value="{{ edit_row.supply_profile if edit_row and edit_row.supply_profile else '' }}">
+                    </div>
+                    <div class="form-field">
+                        <label>Телефон</label>
+                        <input type="text" name="phone" value="{{ edit_row.phone if edit_row and edit_row.phone else '' }}">
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-block">{% if edit_row %}Сохранить изменения{% else %}Добавить поставщика{% endif %}</button>
+                </form>
+
+            {% elif current_tab == 'employees' %}
+                <form method="post"
+                      action="{% if edit_row %}{{ url_for('directories_edit', tab='employees', item_id=edit_row.employee_id) }}{% else %}{{ url_for('directories_create', tab='employees') }}{% endif %}">
+                    <div class="form-field">
+                        <label>ФИО сотрудника</label>
+                        <input type="text" name="full_name" required value="{{ edit_row.full_name if edit_row else '' }}">
+                    </div>
+                    <div class="form-field">
+                        <label>Должность</label>
+                        <select name="role">
+                            {% for rl in employee_roles %}
+                                <option value="{{ rl }}" {% if edit_row and edit_row.role == rl %}selected{% endif %}>{{ rl }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-field">
+                        <label>Телефон</label>
+                        <input type="text" name="phone" value="{{ edit_row.phone if edit_row and edit_row.phone else '' }}">
+                    </div>
+                    <div class="form-field">
+                        <label>Дата приема</label>
+                        <input type="date" name="hire_date" value="{{ edit_row.hire_date | date_only if edit_row else '' }}">
+                    </div>
+                    <div class="form-field">
+                        <label class="checkbox-label">
+                            <input type="checkbox" name="is_active" value="1" {% if not edit_row or edit_row.is_active %}checked{% endif %}>
+                            <span>Работает (активен)</span>
+                        </label>
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-block">{% if edit_row %}Сохранить изменения{% else %}Добавить сотрудника{% endif %}</button>
+                </form>
+
+            {% elif current_tab == 'customers' %}
+                <form method="post"
+                      action="{% if edit_row %}{{ url_for('directories_edit', tab='customers', item_id=edit_row.customer_id) }}{% else %}{{ url_for('directories_create', tab='customers') }}{% endif %}">
+                    <div class="form-field">
+                        <label>ФИО покупателя</label>
+                        <input type="text" name="full_name" value="{{ edit_row.full_name if edit_row and edit_row.full_name else '' }}">
+                    </div>
+                    <div class="form-field">
+                        <label>Телефон (уникальный)</label>
+                        <input type="text" name="phone" value="{{ edit_row.phone if edit_row and edit_row.phone else '' }}">
+                    </div>
+                    <div class="form-field">
+                        <label>Дата рождения</label>
+                        <input type="date" name="birth_date" value="{{ edit_row.birth_date | date_only if edit_row else '' }}">
+                    </div>
+                    <div class="form-field">
+                        <label>Бонусные баллы</label>
+                        <input type="number" min="0" step="1" name="bonus_points" value="{{ edit_row.bonus_points if edit_row and edit_row.bonus_points is not none else 0 }}">
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-block">{% if edit_row %}Сохранить изменения{% else %}Добавить покупателя{% endif %}</button>
+                </form>
+            {% endif %}
+        </div>
+    </section>
+</div>
+{% endblock %}

@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block title %}Чек №{{ order.order_id }} — Магазин разливного пива и шаурмы{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <div class="page-head-titles">
+        <h1>Чек №{{ order.order_id }}</h1>
+        <p class="page-subtitle">Оформлен {{ order.created_at | dt }} · Кассир: {{ order.employee_name }} · Покупатель: {{ order.customer_name or 'Анонимный' }}</p>
+    </div>
+    <div class="form-inline">
+        <a href="{{ url_for('orders_list') }}" class="btn btn-sm">К списку заказов</a>
+        <a href="{{ url_for('pos') }}" class="btn btn-primary btn-sm">На кассу</a>
+    </div>
+</div>
+
+<div class="summary-strip">
+    <div class="summary-box">
+        <div class="summary-label">Сумма чека</div>
+        <div class="summary-value">{{ order.total_amount | money }}</div>
+    </div>
+    <div class="summary-box">
+        <div class="summary-label">Статус</div>
+        <div class="summary-value">{{ order.status }}</div>
+    </div>
+    <div class="summary-box">
+        <div class="summary-label">Способ оплаты</div>
+        <div class="summary-value">{{ order.payment_method or '—' }}</div>
+    </div>
+    <div class="summary-box">
+        <div class="summary-label">Позиций</div>
+        <div class="summary-value">{{ items | length }}</div>
+    </div>
+</div>
+
+<div class="page-body single-grid">
+    <section class="panel">
+        <div class="panel-header">
+            <h2 class="panel-title">Позиции чека №{{ order.order_id }}</h2>
+            <form method="post" action="{{ url_for('order_status_update', order_id=order.order_id) }}" class="form-inline">
+                <input type="hidden" name="next" value="{{ url_for('order_detail', order_id=order.order_id) }}">
+                <label for="detail-status-sel">Статус:</label>
+                <select id="detail-status-sel" name="status">
+                    {% for st in order_statuses %}
+                        <option value="{{ st }}" {% if order.status == st %}selected{% endif %}>{{ st }}</option>
+                    {% endfor %}
+                </select>
+                <button type="submit" class="btn btn-primary btn-sm">Обновить статус</button>
+            </form>
+        </div>
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Позиции чека" data-scroll-key="order_detail">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>Товар</th>
+                        <th>Категория</th>
+                        <th>Кран</th>
+                        <th class="num">Количество</th>
+                        <th class="num">Цена на момент продажи</th>
+                        <th class="num">Стоимость</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in items %}
+                        <tr>
+                            <td>{{ item.order_item_id }}</td>
+                            <td><strong>{{ item.product_name }}</strong></td>
+                            <td>{{ item.category_name }}</td>
+                            <td>{% if item.tap_number %}Кран №{{ item.tap_number }}{% else %}—{% endif %}</td>
+                            <td class="num">{{ item.quantity | qty }} {{ item.unit }}</td>
+                            <td class="num">{{ item.price_at_sale | money }}</td>
+                            <td class="num"><strong>{{ item.line_total | money }}</strong></td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+</div>
+{% endblock %}
