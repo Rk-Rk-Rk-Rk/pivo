@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Пивной магазин и шаурма{% endblock %}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="app-shell">
+        <header class="topbar">
+            <div class="topbar-inner">
+                <div class="brand">Магазин разливного пива и шаурмы</div>
+                <nav class="nav-links" aria-label="Разделы системы">
+                    <a href="{{ url_for('pos') }}" class="nav-link {% if active_nav == 'pos' %}active{% endif %}">Касса и чеки</a>
+                    <a href="{{ url_for('orders_list') }}" class="nav-link {% if active_nav == 'orders' %}active{% endif %}">Заказы</a>
+                    <a href="{{ url_for('taps_page') }}" class="nav-link {% if active_nav == 'taps' %}active{% endif %}">Пивные краны</a>
+                    <a href="{{ url_for('warehouse_page') }}" class="nav-link {% if active_nav == 'warehouse' %}active{% endif %}">Склад и техкарты</a>
+                    <a href="{{ url_for('supplies_page') }}" class="nav-link {% if active_nav == 'supplies' %}active{% endif %}">Поставки</a>
+                    <a href="{{ url_for('directories_page') }}" class="nav-link {% if active_nav == 'directories' %}active{% endif %}">Справочники</a>
+                    <a href="{{ url_for('database_page') }}" class="nav-link {% if active_nav == 'database' %}active{% endif %}">База данных</a>
+                    <a href="{{ url_for('reports_page') }}" class="nav-link {% if active_nav == 'reports' %}active{% endif %}">Отчеты</a>
+                </nav>
+                <div class="db-badge" title="Активная база Microsoft Access">БД: {{ db_filename }}</div>
+            </div>
+        </header>
+
+        <main class="workspace">
+            {% with messages = get_flashed_messages(with_categories=true) %}
+                {% if messages %}
+                    <div class="flash-list" role="status" aria-live="polite">
+                        {% for category, message in messages %}
+                            <div class="flash flash-{{ category }}">
+                                <span>{{ message }}</span>
+                                <button type="button" class="flash-close" aria-label="Закрыть уведомление">&times;</button>
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+            {% endwith %}
+
+            {% block content %}{% endblock %}
+        </main>
+    </div>
+
+    <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

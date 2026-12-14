@@ -1,0 +1,138 @@
+{% extends "base.html" %}
+{% block title %}Управление БД и запросы — Магазин разливного пива и шаурмы{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <div class="page-head-titles">
+        <h1>Управление базой данных и сохраненные запросы</h1>
+        <p class="page-subtitle">Прямой просмотр 12 таблиц Access и выполнение 7 сохраненных представлений QueryDef</p>
+    </div>
+</div>
+
+<div class="page-body db-grid">
+    <!-- Боковая панель: таблицы (сверху) и запросы (снизу) -->
+    <div class="db-side-col">
+        <section class="panel">
+            <div class="panel-header">
+                <h2 class="panel-title">Таблицы Access (12)</h2>
+            </div>
+            <div class="panel-scroll" style="padding: 0;" data-scroll-key="db_tables_nav">
+                <ul class="side-list">
+                    {% for tbl in table_counts %}
+                        <li>
+                            <a href="{{ url_for('database_page', table=tbl.name) }}"
+                               class="{% if not selected_query and selected_table == tbl.name %}active{% endif %}">
+                                <span><strong>{{ tbl.name }}</strong> <span class="muted">· {{ tbl.title }}</span></span>
+                                <span class="badge">{{ tbl.count }}</span>
+                            </a>
+                        </li>
+                    {% endfor %}
+                </ul>
+            </div>
+        </section>
+
+        <section class="panel">
+            <div class="panel-header">
+                <h2 class="panel-title">Сохраненные запросы (7)</h2>
+            </div>
+            <div class="panel-scroll" style="padding: 0;" data-scroll-key="db_queries_nav">
+                <ul class="side-list">
+                    {% for q in saved_queries %}
+                        <li>
+                            <a href="{{ url_for('database_page', query=q.name) }}"
+                               class="{% if selected_query == q.name %}active{% endif %}">
+                                <span><strong>{{ q.name }}</strong><br><span class="muted">{{ q.title }}</span></span>
+                            </a>
+                        </li>
+                    {% endfor %}
+                </ul>
+            </div>
+        </section>
+    </div>
+
+    <!-- Область результатов -->
+    <section class="panel">
+        {% if query_result %}
+            <div class="panel-header">
+                <div>
+                    <h2 class="panel-title">Запрос: {{ query_result.meta.name }} — {{ query_result.meta.title }}</h2>
+                    <div class="muted">{{ query_result.meta.description }}</div>
+                </div>
+                <span class="badge badge-info">Строк: {{ query_result.total_rows }}</span>
+            </div>
+            <div class="table-scroll" tabindex="0" role="region" aria-label="Результат запроса {{ query_result.meta.name }}" data-scroll-key="db_result">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            {% for col in query_result.columns %}
+                                <th>{{ col }}</th>
+                            {% endfor %}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in query_result.rows %}
+                            <tr>
+                                {% for col in query_result.columns %}
+                                    <td>{{ row[col] | cell_val }}</td>
+                                {% endfor %}
+                            </tr>
+                        {% else %}
+                            <tr>
+                                <td colspan="{{ query_result.columns | length }}" class="muted">Запрос вернул 0 строк.</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% elif table_result %}
+            <div class="panel-header">
+                <div>
+                    <h2 class="panel-title">Таблица: {{ table_result.meta.name }} — {{ table_result.meta.title }}</h2>
+                    <div class="muted">PK: {{ table_result.meta.pk }} · Записей: {{ table_result.total_rows }}</div>
+                </div>
+                <div class="form-inline">
+                    {% if table_result.show_all %}
+                        <a href="{{ url_for('database_page', table=table_result.meta.name) }}" class="btn btn-sm">По страницам</a>
+                    {% else %}
+                        <a href="{{ url_for('database_page', table=table_result.meta.name, all=1) }}" class="btn btn-sm">Показать все</a>
+                    {% endif %}
+                </div>
+            </div>
+            <div class="table-scroll" tabindex="0" role="region" aria-label="Содержимое таблицы {{ table_result.meta.name }}" data-scroll-key="db_result">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            {% for col in table_result.columns %}
+                                <th>{{ col }}</th>
+                            {% endfor %}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in table_result.rows %}
+                            <tr>
+                                {% for col in table_result.columns %}
+                                    <td>{{ row[col] | cell_val }}</td>
+                                {% endfor %}
+                            </tr>
+                        {% else %}
+                            <tr>
+                                <td colspan="{{ table_result.columns | length }}" class="muted">Таблица пуста.</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% if not table_result.show_all and table_result.total_pages > 1 %}
+                <div class="panel-footer">
+                    <div class="pagination">
+                        {% for p in range(1, table_result.total_pages + 1) %}
+                            <a href="{{ url_for('database_page', table=table_result.meta.name, page=p) }}"
+                               class="btn btn-sm {% if p == table_result.page %}btn-primary{% endif %}">{{ p }}</a>
+                        {% endfor %}
+                    </div>
+                </div>
+            {% endif %}
+        {% endif %}
+    </section>
+</div>
+{% endblock %}

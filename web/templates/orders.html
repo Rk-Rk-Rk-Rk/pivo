@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block title %}Заказы — Магазин разливного пива и шаурмы{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <div class="page-head-titles">
+        <h1>Журнал заказов и чеков</h1>
+        <p class="page-subtitle">Очередь выдачи и управление статусами</p>
+    </div>
+    <a href="{{ url_for('pos') }}" class="btn btn-primary btn-sm">Новый заказ на кассе</a>
+</div>
+
+<div class="page-body single-grid">
+    <section class="panel">
+        <div class="panel-header">
+            <h2 class="panel-title">Список заказов ({{ orders | length }})</h2>
+            <div class="form-inline">
+                {% for st in ['Все'] + (order_statuses | list) %}
+                    <a href="{{ url_for('orders_list', status=st) }}"
+                       class="btn btn-sm {% if status_filter == st %}btn-primary{% endif %}">{{ st }}</a>
+                {% endfor %}
+            </div>
+        </div>
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Журнал заказов" data-scroll-key="orders_list">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>№</th>
+                        <th>Дата и время</th>
+                        <th>Сотрудник</th>
+                        <th>Покупатель</th>
+                        <th>Оплата</th>
+                        <th class="num">Итого</th>
+                        <th>Статус</th>
+                        <th>Смена статуса</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for o in orders %}
+                        <tr>
+                            <td><a href="{{ url_for('order_detail', order_id=o.order_id) }}"><strong>#{{ o.order_id }}</strong></a></td>
+                            <td>{{ o.created_at | dt }}</td>
+                            <td>{{ o.employee_name }}</td>
+                            <td>{{ o.customer_name or 'Анонимный покупатель' }}</td>
+                            <td>{{ o.payment_method or '—' }}</td>
+                            <td class="num"><strong>{{ o.total_amount | money }}</strong></td>
+                            <td>
+                                {% if o.status == 'Выдан' %}
+                                    <span class="badge badge-ok">{{ o.status }}</span>
+                                {% elif o.status == 'Готов' %}
+                                    <span class="badge badge-info">{{ o.status }}</span>
+                                {% elif o.status == 'Готовится' %}
+                                    <span class="badge badge-warn">{{ o.status }}</span>
+                                {% else %}
+                                    <span class="badge badge-bad">{{ o.status }}</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                <div class="actions-cell">
+                                    <a href="{{ url_for('order_detail', order_id=o.order_id) }}" class="btn btn-sm">Состав</a>
+                                    <form method="post" action="{{ url_for('order_status_update', order_id=o.order_id) }}" class="form-inline">
+                                        <input type="hidden" name="next" value="{{ request.full_path }}">
+                                        <select name="status" aria-label="Статус заказа">
+                                            {% for st in order_statuses %}
+                                                <option value="{{ st }}" {% if o.status == st %}selected{% endif %}>{{ st }}</option>
+                                            {% endfor %}
+                                        </select>
+                                        <button type="submit" class="btn btn-sm">Применить</button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                    {% else %}
+                        <tr>
+                            <td colspan="8" class="muted">Нет заказов.</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+</div>
+{% endblock %}

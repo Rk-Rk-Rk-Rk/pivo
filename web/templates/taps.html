@@ -1,0 +1,205 @@
+{% extends "base.html" %}
+{% block title %}Пивные краны — Магазин разливного пива и шаурмы{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <div class="page-head-titles">
+        <h1>Управление пивными кранами</h1>
+        <p class="page-subtitle">Остатки кег, подключение новых кег, промывка и настройка кранов</p>
+    </div>
+</div>
+
+<div class="page-body taps-grid">
+    <!-- Левая колонка: Таблица кранов -->
+    <section class="panel">
+        <div class="panel-header">
+            <h2 class="panel-title">Текущее состояние кранов ({{ taps | length }})</h2>
+        </div>
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Пивные краны" data-scroll-key="taps_list">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Кран</th>
+                        <th>Сорт пива</th>
+                        <th class="num">ABV</th>
+                        <th class="num">Цена/л</th>
+                        <th>Остаток</th>
+                        <th>Статус</th>
+                        <th>Действия</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for t in taps %}
+                        <tr>
+                            <td><strong>№{{ t.tap_number }}</strong></td>
+                            <td>
+                                <div>{{ t.product_name or '— (пустой)' }}</div>
+                                {% if t.connected_at %}<div class="muted">подкл. {{ t.connected_at | dt }}</div>{% endif %}
+                            </td>
+                            <td class="num">{% if t.abv is not none %}{{ t.abv }}%{% else %}—{% endif %}</td>
+                            <td class="num">{{ t.price_per_l | money }}</td>
+                            <td>
+                                {% if t.remaining_volume_l is not none and t.keg_volume_l %}
+                                    <div class="progress-bar" title="{{ t.remaining_pct }}%">
+                                        <div class="progress-fill {% if t.remaining_pct <= 25 %}low{% endif %}"
+                                             style="width: {{ [t.remaining_pct, 100] | min }}%;"></div>
+                                    </div>
+                                    <span>{{ t.remaining_volume_l | qty }}/{{ t.keg_volume_l | qty }} л ({{ t.remaining_pct }}%)</span>
+                                {% else %}
+                                    <span class="muted">—</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if t.status == 'Активен' %}
+                                    <span class="badge badge-ok">{{ t.status }}</span>
+                                {% elif t.status == 'Промывка' %}
+                                    <span class="badge badge-warn">{{ t.status }}</span>
+                                {% elif t.status == 'Пуст' %}
+                                    <span class="badge badge-bad">{{ t.status }}</span>
+                                {% else %}
+                                    <span class="badge">{{ t.status }}</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                <div class="actions-cell">
+                                    {% if t.product_id and t.status != 'Активен' and (t.remaining_volume_l or 0) > 0 %}
+                                        <form method="post" action="{{ url_for('taps_status', tap_id=t.tap_id) }}">
+                                            <input type="hidden" name="status" value="Активен">
+                                            <button type="submit" class="btn btn-sm btn-primary">Активировать</button>
+                                        </form>
+                                    {% endif %}
+                                    {% if t.status != 'Промывка' %}
+                                        <form method="post" action="{{ url_for('taps_status', tap_id=t.tap_id) }}">
+                                            <input type="hidden" name="status" value="Промывка">
+                                            <button type="submit" class="btn btn-sm">Промывка</button>
+                                        </form>
+                                    {% endif %}
+                                    {% if t.status != 'Свободен' or t.product_id %}
+                                        <form method="post" action="{{ url_for('taps_free', tap_id=t.tap_id) }}">
+                                            <button type="submit" class="btn btn-sm">Освободить</button>
+                                        </form>
+                                    {% endif %}
+                                    <a href="{{ url_for('taps_page', edit=t.tap_id) }}" class="btn btn-sm">Изм.</a>
+                                    <form method="post" action="{{ url_for('taps_delete', tap_id=t.tap_id) }}">
+                                        <button type="submit" class="btn btn-sm btn-danger">Удал.</button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <!-- Правая колонка: Подключение кеги + Добавление/редактирование крана -->
+    <div class="col-scroll-stack" data-scroll-key="taps_forms">
+        <section class="panel" style="flex: 0 0 auto;">
+            <div class="panel-header">
+                <h2 class="panel-title">Подключить новую кегу к крану</h2>
+            </div>
+            <div class="panel-scroll" style="overflow: visible;">
+                <form method="post" action="{{ url_for('taps_connect', tap_id=taps[0].tap_id if taps else 0) }}" id="tap-connect-form">
+                    <div class="form-grid-2" style="margin-bottom: 8px;">
+                        <div class="form-field">
+                            <label for="connect-tap-id">Целевой кран</label>
+                            <select id="connect-tap-id" name="tap_id_select"
+                                    onchange="document.getElementById('tap-connect-form').action='/taps/' + this.value + '/connect';">
+                                {% for t in taps %}
+                                    <option value="{{ t.tap_id }}">
+                                        Кран №{{ t.tap_number }} ({{ t.status }}{% if t.product_name %}: {{ t.product_name }}{% endif %})
+                                    </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="form-field">
+                            <label for="connect-product-id">Сорт пива</label>
+                            <select id="connect-product-id" name="product_id" required>
+                                {% for b in beers %}
+                                    <option value="{{ b.product_id }}">{{ b.name }} ({{ b.price | money }}/л)</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-grid-2" style="margin-bottom: 10px;">
+                        <div class="form-field">
+                            <label for="connect-keg-vol">Объём кеги (л)</label>
+                            <input id="connect-keg-vol" type="number" name="keg_volume_l" value="30" step="0.1" min="0.1" required>
+                        </div>
+                        <div class="form-field">
+                            <label for="connect-stock-keg">Списать со склада (опц.)</label>
+                            <select id="connect-stock-keg" name="stock_item_id">
+                                <option value="">Без списания со склада</option>
+                                {% for k in kegs %}
+                                    <option value="{{ k.stock_item_id }}">
+                                        {{ k.name }} ({{ k.current_qty | qty }} {{ k.unit }})
+                                    </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-block">Подключить кегу</button>
+                </form>
+            </div>
+        </section>
+
+        <section class="panel" style="flex: 0 0 auto;">
+            <div class="panel-header">
+                <h2 class="panel-title">
+                    {% if edit_tap %}Редактировать кран №{{ edit_tap.tap_number }}{% else %}Добавить новый кран{% endif %}
+                </h2>
+                {% if edit_tap %}
+                    <a href="{{ url_for('taps_page') }}" class="btn btn-sm">Отмена</a>
+                {% endif %}
+            </div>
+            <div class="panel-scroll" style="overflow: visible;">
+                <form method="post" action="{% if edit_tap %}{{ url_for('taps_edit', tap_id=edit_tap.tap_id) }}{% else %}{{ url_for('taps_create') }}{% endif %}">
+                    <div class="form-grid-2" style="margin-bottom: 8px;">
+                        <div class="form-field">
+                            <label for="tap-number-inp">Номер крана</label>
+                            <input id="tap-number-inp" type="number" name="tap_number" min="1" required
+                                   value="{{ edit_tap.tap_number if edit_tap else '' }}">
+                        </div>
+                        <div class="form-field">
+                            <label for="tap-status-sel">Статус</label>
+                            <select id="tap-status-sel" name="status">
+                                {% for st in tap_statuses %}
+                                    <option value="{{ st }}" {% if edit_tap and edit_tap.status == st %}selected{% endif %}>{{ st }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-field">
+                        <label for="tap-product-sel">Сорт пива (опционально)</label>
+                        <select id="tap-product-sel" name="product_id">
+                            <option value="">— Пустой кран —</option>
+                            {% for b in beers %}
+                                <option value="{{ b.product_id }}" {% if edit_tap and edit_tap.product_id == b.product_id %}selected{% endif %}>
+                                    {{ b.name }}
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-grid-2" style="margin-bottom: 10px;">
+                        <div class="form-field">
+                            <label for="tap-keg-vol">Объём кеги (л)</label>
+                            <input id="tap-keg-vol" type="number" name="keg_volume_l" step="0.1" min="0.1"
+                                   value="{{ edit_tap.keg_volume_l if edit_tap and edit_tap.keg_volume_l is not none else '' }}">
+                        </div>
+                        {% if edit_tap %}
+                            <div class="form-field">
+                                <label for="tap-rem-vol">Остаток (л)</label>
+                                <input id="tap-rem-vol" type="number" name="remaining_volume_l" step="0.1" min="0"
+                                       value="{{ edit_tap.remaining_volume_l if edit_tap.remaining_volume_l is not none else '' }}">
+                            </div>
+                        {% endif %}
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-block">
+                        {% if edit_tap %}Сохранить изменения{% else %}Добавить кран{% endif %}
+                    </button>
+                </form>
+            </div>
+        </section>
+    </div>
+</div>
+{% endblock %}

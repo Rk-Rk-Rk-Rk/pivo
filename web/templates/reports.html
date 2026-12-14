@@ -1,0 +1,167 @@
+{% extends "base.html" %}
+{% block title %}Отчеты — Магазин разливного пива и шаурмы{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <div class="page-head-titles">
+        <h1>Финансовые и складские отчеты</h1>
+    </div>
+    <div class="form-inline">
+        <form method="get" action="{{ url_for('reports_page') }}" class="form-inline">
+            <label for="rep-from" class="muted">с</label>
+            <input id="rep-from" type="date" name="date_from" value="{{ date_from }}">
+            <label for="rep-to" class="muted">по</label>
+            <input id="rep-to" type="date" name="date_to" value="{{ date_to }}">
+            <button type="submit" class="btn btn-primary btn-sm">Сформировать</button>
+            {% if date_from or date_to %}
+                <a href="{{ url_for('reports_page') }}" class="btn btn-sm">Сброс</a>
+            {% endif %}
+        </form>
+        <a href="{{ url_for('reports_export', fmt='csv', date_from=date_from, date_to=date_to) }}" class="btn btn-sm">Скачать CSV</a>
+        <a href="{{ url_for('reports_export', fmt='txt', date_from=date_from, date_to=date_to) }}" class="btn btn-sm">Скачать TXT</a>
+    </div>
+</div>
+
+<div class="summary-strip">
+    <div class="summary-box">
+        <span class="summary-label">Выручка (без отмен)</span>
+        <span class="summary-value">{{ summary.total_revenue | money }}</span>
+    </div>
+    <div class="summary-box">
+        <span class="summary-label">Чеков</span>
+        <span class="summary-value">{{ summary.orders_count }}</span>
+    </div>
+    <div class="summary-box">
+        <span class="summary-label">Средний чек</span>
+        <span class="summary-value">{{ summary.avg_check | money }}</span>
+    </div>
+    <div class="summary-box">
+        <span class="summary-label">Дефицит склада</span>
+        <span class="summary-value">{{ summary.low_stock_count }} поз.</span>
+    </div>
+</div>
+
+<div class="page-body reports-grid">
+    <section class="panel">
+        <div class="panel-header">
+            <h2 class="panel-title">Выручка по категориям</h2>
+        </div>
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Выручка по категориям" data-scroll-key="rep_cat">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Категория</th>
+                        <th>Алкоголь</th>
+                        <th class="num">Позиций</th>
+                        <th class="num">Кол-во</th>
+                        <th class="num">Выручка</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in by_category %}
+                        <tr>
+                            <td><strong>{{ r.category_name }}</strong></td>
+                            <td>{% if r.is_alcohol %}Да{% else %}Нет{% endif %}</td>
+                            <td class="num">{{ r.items_count }}</td>
+                            <td class="num">{{ r.total_qty | qty }}</td>
+                            <td class="num"><strong>{{ r.total_revenue | money }}</strong></td>
+                        </tr>
+                    {% else %}
+                        <tr><td colspan="5" class="muted">Нет данных за выбранный период.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <section class="panel">
+        <div class="panel-header">
+            <h2 class="panel-title">Выручка по способам оплаты</h2>
+        </div>
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Выручка по способам оплаты" data-scroll-key="rep_pay">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Способ оплаты</th>
+                        <th class="num">Чеков</th>
+                        <th class="num">Выручка</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in by_payment %}
+                        <tr>
+                            <td><strong>{{ r.payment_method }}</strong></td>
+                            <td class="num">{{ r.orders_count }}</td>
+                            <td class="num"><strong>{{ r.total_revenue | money }}</strong></td>
+                        </tr>
+                    {% else %}
+                        <tr><td colspan="3" class="muted">Нет данных за выбранный период.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <section class="panel">
+        <div class="panel-header">
+            <h2 class="panel-title">Популярные товары (Топ продаж)</h2>
+        </div>
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Топ товаров" data-scroll-key="rep_top">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Товар</th>
+                        <th>Категория</th>
+                        <th class="num">Продано</th>
+                        <th class="num">Выручка</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in top_products %}
+                        <tr>
+                            <td><strong>{{ r.product_name }}</strong></td>
+                            <td>{{ r.category_name }}</td>
+                            <td class="num">{{ r.total_qty | qty }} {{ r.unit }}</td>
+                            <td class="num"><strong>{{ r.total_revenue | money }}</strong></td>
+                        </tr>
+                    {% else %}
+                        <tr><td colspan="4" class="muted">Нет продаж за выбранный период.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <section class="panel">
+        <div class="panel-header">
+            <h2 class="panel-title">Позиции с низким остатком на складе</h2>
+        </div>
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Дефицит на складе" data-scroll-key="rep_low">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Позиция</th>
+                        <th>Тип</th>
+                        <th class="num">Остаток</th>
+                        <th class="num">Мин.</th>
+                        <th class="num">Дефицит</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in low_stock %}
+                        <tr class="row-low">
+                            <td><strong>{{ r.name }}</strong></td>
+                            <td>{{ r.item_type }}</td>
+                            <td class="num">{{ r.current_qty | qty }} {{ r.unit }}</td>
+                            <td class="num">{{ r.min_qty | qty }} {{ r.unit }}</td>
+                            <td class="num"><span class="badge badge-bad">{{ r.deficit_qty | qty }} {{ r.unit }}</span></td>
+                        </tr>
+                    {% else %}
+                        <tr><td colspan="5" class="muted">Дефицитных позиций на складе нет.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+</div>
+{% endblock %}

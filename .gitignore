@@ -1,0 +1,11 @@
+docs/
+**/__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+*.laccdb
+*.ldb
+.vs/
+BeerShopApp/
+*.log
+.env

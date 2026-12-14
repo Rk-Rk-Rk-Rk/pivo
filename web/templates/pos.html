@@ -1,0 +1,315 @@
+{% extends "base.html" %}
+{% block title %}Касса и чеки — Магазин разливного пива и шаурмы{% endblock %}
+
+{% block content %}
+<div class="page-body pos-grid">
+    <!-- Левая колонка: Витрина (сверху) + Последние заказы (снизу) -->
+    <div class="pos-left-col">
+        <section class="panel">
+            <div class="panel-header">
+                <h1 class="panel-title">Витрина и меню</h1>
+                <form method="get" action="{{ url_for('pos') }}" class="form-inline">
+                    <select name="category_id" aria-label="Категория">
+                        <option value="">Все категории</option>
+                        {% for cat in categories %}
+                            <option value="{{ cat.category_id }}" {% if selected_category_id == cat.category_id %}selected{% endif %}>
+                                {{ cat.name }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                    <input type="text" name="q" value="{{ search }}" placeholder="Поиск товара...">
+                    <input type="hidden" name="order_status" value="{{ order_status }}">
+                    <button type="submit" class="btn btn-sm">Найти</button>
+                    {% if selected_category_id or search %}
+                        <a href="{{ url_for('pos', order_status=order_status) }}" class="btn btn-sm">Сброс</a>
+                    {% endif %}
+                </form>
+            </div>
+            <div class="table-scroll" tabindex="0" role="region" aria-label="Каталог товаров" data-scroll-key="pos_catalog">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Товар</th>
+                            <th>Категория</th>
+                            <th class="num">Цена</th>
+                            <th>Кран и объём / Кол-во</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for p in products %}
+                            <tr>
+                                <td>
+                                    <div><strong>{{ p.name }}</strong></div>
+                                    <div class="muted">
+                                        {{ p.product_type }} ({{ p.unit }}){% if p.abv is not none %}, {{ p.abv }}%{% endif %}
+                                        {% if not p.is_available %} · <span class="badge badge-bad">Недоступен</span>{% endif %}
+                                    </div>
+                                </td>
+                                <td>
+                                    {{ p.category_name }}
+                                    {% if p.is_alcohol %}
+                                        <span class="badge badge-warn">18+</span>
+                                    {% endif %}
+                                </td>
+                                <td class="num"><strong>{{ p.price | money }}</strong></td>
+                                <td>
+                                    {% if not p.is_available %}
+                                        <span class="muted">Снят с продажи</span>
+                                    {% elif p.is_alcohol or p.product_type == 'Разливное пиво' or p.unit == 'л' %}
+                                        {% set needs_tap = p.is_alcohol or p.product_type == 'Разливное пиво' %}
+                                        {% if needs_tap and not p.taps %}
+                                            <span class="badge badge-bad">Нет активного крана</span>
+                                        {% else %}
+                                            <form method="post" action="{{ url_for('pos_cart_add') }}" class="beer-order-form">
+                                                <input type="hidden" name="product_id" value="{{ p.product_id }}">
+                                                <input type="hidden" name="filter_category_id" value="{{ selected_category_id or '' }}">
+                                                <input type="hidden" name="filter_q" value="{{ search }}">
+                                                <input type="hidden" name="filter_order_status" value="{{ order_status }}">
+                                                {% if p.taps %}
+                                                    <select name="tap_id" aria-label="Выбор крана" class="tap-select">
+                                                        {% for t in p.taps %}
+                                                            <option value="{{ t.tap_id }}">
+                                                                Кран №{{ t.tap_number }} ({{ t.remaining_volume_l | qty }} л)
+                                                            </option>
+                                                        {% endfor %}
+                                                    </select>
+                                                {% endif %}
+                                                <div class="beer-preset-row">
+                                                    <button type="submit" name="preset_qty" value="0.5" class="btn btn-sm btn-preset-qty">0.5 л</button>
+                                                    <button type="submit" name="preset_qty" value="1" class="btn btn-sm btn-preset-qty">1 л</button>
+                                                    <button type="submit" name="preset_qty" value="1.5" class="btn btn-sm btn-preset-qty">1.5 л</button>
+                                                    <input type="number" name="quantity" step="0.1" min="0.1" placeholder="своё"
+                                                           class="qty-custom-input" aria-label="Свой литраж">
+                                                    <button type="submit" class="btn btn-primary btn-sm btn-custom-qty">В чек</button>
+                                                </div>
+                                            </form>
+                                        {% endif %}
+                                    {% else %}
+                                        <form method="post" action="{{ url_for('pos_cart_add') }}" class="form-inline">
+                                            <input type="hidden" name="product_id" value="{{ p.product_id }}">
+                                            <input type="hidden" name="filter_category_id" value="{{ selected_category_id or '' }}">
+                                            <input type="hidden" name="filter_q" value="{{ search }}">
+                                            <input type="hidden" name="filter_order_status" value="{{ order_status }}">
+                                            <input type="number" name="quantity" value="1" step="0.1" min="0.1" class="qty-input" aria-label="Количество">
+                                            <button type="submit" class="btn btn-primary btn-sm btn-custom-qty">В чек</button>
+                                        </form>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                        {% else %}
+                            <tr>
+                                <td colspan="4" class="muted">Товары по заданному фильтру не найдены.</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="panel">
+            <div class="panel-header">
+                <h2 class="panel-title">Заказы и статусы</h2>
+                <div class="form-inline">
+                    {% for st in ['Все'] + (order_statuses | list) %}
+                        <a href="{{ url_for('pos', order_status=st, category_id=selected_category_id, q=search) }}"
+                           class="btn btn-sm {% if order_status == st %}btn-primary{% endif %}">{{ st }}</a>
+                    {% endfor %}
+                    <a href="{{ url_for('orders_list') }}" class="btn btn-sm">Журнал</a>
+                </div>
+            </div>
+            <div class="table-scroll" tabindex="0" role="region" aria-label="Лента заказов" data-scroll-key="pos_orders">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>№</th>
+                            <th>Время</th>
+                            <th>Кассир</th>
+                            <th>Покупатель</th>
+                            <th>Оплата</th>
+                            <th class="num">Сумма</th>
+                            <th>Статус</th>
+                            <th>Действия</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for o in orders %}
+                            <tr>
+                                <td><a href="{{ url_for('order_detail', order_id=o.order_id) }}"><strong>#{{ o.order_id }}</strong></a></td>
+                                <td>{{ o.created_at | dt }}</td>
+                                <td>{{ o.employee_name }}</td>
+                                <td>{{ o.customer_name or 'Анонимно' }}</td>
+                                <td>{{ o.payment_method or '—' }}</td>
+                                <td class="num"><strong>{{ o.total_amount | money }}</strong></td>
+                                <td>
+                                    {% if o.status == 'Выдан' %}
+                                        <span class="badge badge-ok">{{ o.status }}</span>
+                                    {% elif o.status == 'Готов' %}
+                                        <span class="badge badge-info">{{ o.status }}</span>
+                                    {% elif o.status == 'Готовится' %}
+                                        <span class="badge badge-warn">{{ o.status }}</span>
+                                    {% else %}
+                                        <span class="badge badge-bad">{{ o.status }}</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <div class="actions-cell">
+                                        <a href="{{ url_for('order_detail', order_id=o.order_id) }}" class="btn btn-sm">Чек</a>
+                                        {% if o.status == 'Готовится' %}
+                                            <form method="post" action="{{ url_for('order_status_update', order_id=o.order_id) }}">
+                                                <input type="hidden" name="status" value="Готов">
+                                                <input type="hidden" name="next" value="{{ request.full_path }}">
+                                                <button type="submit" class="btn btn-sm">Готов</button>
+                                            </form>
+                                        {% endif %}
+                                        {% if o.status in ('Готовится', 'Готов') %}
+                                            <form method="post" action="{{ url_for('order_status_update', order_id=o.order_id) }}">
+                                                <input type="hidden" name="status" value="Выдан">
+                                                <input type="hidden" name="next" value="{{ request.full_path }}">
+                                                <button type="submit" class="btn btn-sm btn-primary">Выдать</button>
+                                            </form>
+                                            <form method="post" action="{{ url_for('order_status_update', order_id=o.order_id) }}">
+                                                <input type="hidden" name="status" value="Отменен">
+                                                <input type="hidden" name="next" value="{{ request.full_path }}">
+                                                <button type="submit" class="btn btn-sm btn-danger">Отмена</button>
+                                            </form>
+                                        {% endif %}
+                                    </div>
+                                </td>
+                            </tr>
+                        {% else %}
+                            <tr>
+                                <td colspan="8" class="muted">Заказов с выбранным статусом нет.</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </div>
+
+    <!-- Правая колонка: Корзина (сверху, прокрутка) + Док оформления (снизу, закреплен) -->
+    <section class="panel">
+        <div class="panel-header">
+            <h2 class="panel-title">Текущий чек ({{ cart["items"] | length }})</h2>
+            {% if cart["items"] %}
+                <form method="post" action="{{ url_for('pos_cart_clear') }}">
+                    <button type="submit" class="btn btn-sm btn-danger">Очистить</button>
+                </form>
+            {% endif %}
+        </div>
+
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Позиции текущего чека" data-scroll-key="pos_cart">
+            {% if cart["items"] %}
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Позиция</th>
+                            <th class="num">Кол-во</th>
+                            <th class="num">Цена</th>
+                            <th class="num">Сумма</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in cart["items"] %}
+                            <tr>
+                                <td>
+                                    <div><strong>{{ item.name }}</strong></div>
+                                    <div class="muted">
+                                        {% if item.tap_number %}Кран №{{ item.tap_number }}{% endif %}
+                                        {% if item.is_alcohol %} · 18+{% endif %}
+                                    </div>
+                                </td>
+                                <td class="num">{{ item.quantity | qty }} {{ item.unit }}</td>
+                                <td class="num">{{ item.price_dec | money }}</td>
+                                <td class="num"><strong>{{ item.line_total | money }}</strong></td>
+                                <td class="num">
+                                    <form method="post" action="{{ url_for('pos_cart_remove', idx=item.index) }}">
+                                        <button type="submit" class="btn btn-sm btn-danger">Убрать</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            {% else %}
+                <div class="panel-scroll">
+                    <p class="muted">Корзина пуста. Выберите товары в витрине слева и нажмите «В чек».</p>
+                </div>
+            {% endif %}
+        </div>
+
+        <form method="post" action="{{ url_for('pos_checkout') }}" class="checkout-dock">
+            {% if cart["has_alcohol"] %}
+                <div class="alert-inline">
+                    В чеке алкогольная продукция — требуется проверка возраста 18+.
+                </div>
+            {% endif %}
+
+            <div class="form-grid-2">
+                <div class="form-field">
+                    <label for="pos-employee-select">Кассир</label>
+                    <select id="pos-employee-select" name="employee_id" required>
+                        {% for emp in employees %}
+                            <option value="{{ emp.employee_id }}" {% if emp.role == 'Кассир' %}selected{% endif %}>
+                                {{ emp.full_name }} ({{ emp.role }})
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-field">
+                    <label for="pos-customer-select">Покупатель (лояльность)</label>
+                    <select id="pos-customer-select" name="customer_id">
+                        <option value="" data-age="" data-bonus="0">Без карты (анонимный)</option>
+                        {% for cust in customers %}
+                            <option value="{{ cust.customer_id }}"
+                                    data-age="{{ cust.age if cust.age is not none else '' }}"
+                                    data-bonus="{{ cust.bonus_points or 0 }}">
+                                {{ cust.full_name or 'Без имени' }}{% if cust.age is not none %} ({{ cust.age }} л.){% endif %} · {{ cust.bonus_points or 0 }} б.
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+
+            <div id="pos-customer-age-hint" class="muted"></div>
+
+            <div class="form-grid-3">
+                <div class="form-field">
+                    <label for="pos-payment-method">Оплата</label>
+                    <select id="pos-payment-method" name="payment_method">
+                        {% for pm in payment_methods %}
+                            <option value="{{ pm }}">{{ pm }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-field">
+                    <label for="pos-redeem-points">Списать бонусы</label>
+                    <input id="pos-redeem-points" type="number" name="redeem_points" value="0" min="0" step="1">
+                </div>
+                <div class="form-field">
+                    <label for="pos-initial-status">Статус</label>
+                    <select id="pos-initial-status" name="initial_status">
+                        <option value="Готовится" selected>Готовится</option>
+                        <option value="Выдан">Выдан</option>
+                    </select>
+                </div>
+            </div>
+
+            <div id="pos-confirm-18-wrap">
+                <label class="checkbox-label">
+                    <input type="checkbox" name="confirm_18" value="1">
+                    <span>Подтверждаю возраст покупателя 18+ (паспорт проверен)</span>
+                </label>
+            </div>
+
+            <div class="checkout-summary-row">
+                <span>Итого по чеку:</span>
+                <strong>{{ cart["subtotal"] | money }}</strong>
+            </div>
+
+            <button type="submit" class="btn btn-primary btn-block">Пробить чек</button>
+        </form>
+    </section>
+</div>
+{% endblock %}
