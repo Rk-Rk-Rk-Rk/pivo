@@ -1,7 +1,7 @@
 <section aria-label="Внешние данные" class="panel api-extra-panel">
     <div class="api-extra-row">
         <div class="api-extra-info">
-            <h3 class="panel-title">Внешний расчет (курс ЦБ РФ)</h3>
+            <h3 class="panel-title">Курс ЦБ РФ (USD / RUB)</h3>
             {% if extra %}
                 {% if extra.error %}
                     <span class="alert-inline danger" role="alert">{{ extra.error }}</span>
@@ -14,12 +14,24 @@
                         <a href="{{ extra.url }}" target="_blank" rel="noopener" class="muted">{{ extra.source }}</a>
                     {% endif %}
                 {% endif %}
+            {% elif rate_info %}
+                {% if rate_info.error %}
+                    <span class="alert-inline danger" role="alert">{{ rate_info.error }}</span>
+                {% elif rate_info.rate %}
+                    {% if rate_info.demo %}
+                        <span class="badge badge-warn">Учебный пример</span>
+                    {% endif %}
+                    <span class="api-extra-text">1 USD = {{ "%.2f"|format(rate_info.rate) }} ₽ (курс ЦБ РФ на {{ rate_info.date }})</span>
+                    {% if not rate_info.demo %}
+                        <a href="https://www.cbr-xml-daily.ru/" target="_blank" rel="noopener" class="muted">ЦБ РФ (cbr-xml-daily.ru)</a>
+                    {% endif %}
+                {% endif %}
             {% else %}
-                <span class="muted">Справочный пересчет суммы чека в доллары США (без изменения суммы в БД)</span>
+                <span class="muted">Получение официального курса доллара США для закупочных цен</span>
             {% endif %}
         </div>
         <form method="get" class="form-inline">
-            <button type="submit" name="extra" value="1" class="btn btn-sm">Рассчитать сумму в USD</button>
+            <button type="submit" name="extra" value="1" class="btn btn-sm">Обновить курс ЦБ РФ</button>
         </form>
     </div>
 </section>

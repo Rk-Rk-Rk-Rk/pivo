@@ -46,9 +46,32 @@ document.addEventListener("DOMContentLoaded", function () {
         });
     });
 
-    // 3. Поставка: динамическое добавление и удаление строк накладной
+    // 3. Поставка: динамическое добавление/удаление строк и конвертация ₽ <-> $
+    var supplyForm = document.getElementById("supply-create-form");
     var addSupplyRowBtn = document.getElementById("btn-add-supply-row");
     var supplyRowsContainer = document.getElementById("supply-rows-body");
+    var supplyTotalEl = document.getElementById("supply-draft-total");
+
+    function updateSupplyDraftTotal() {
+        if (!supplyRowsContainer || !supplyTotalEl) return;
+        var rate = supplyForm ? parseFloat(supplyForm.getAttribute("data-usd-rate")) : NaN;
+        var totalRub = 0;
+        supplyRowsContainer.querySelectorAll("tr.supply-item-row").forEach(function (row) {
+            var qEl = row.querySelector(".supply-qty");
+            var pEl = row.querySelector(".supply-price-rub");
+            var qty = qEl ? parseFloat(String(qEl.value).replace(",", ".")) : NaN;
+            var price = pEl ? parseFloat(String(pEl.value).replace(",", ".")) : NaN;
+            if (!Number.isNaN(qty) && qty > 0 && !Number.isNaN(price) && price >= 0) {
+                totalRub += qty * price;
+            }
+        });
+        var text = "Итого: " + totalRub.toFixed(2) + " ₽";
+        if (!Number.isNaN(rate) && rate > 0) {
+            text += " (≈ " + (totalRub / rate).toFixed(2) + " $)";
+        }
+        supplyTotalEl.textContent = text;
+    }
+
     if (addSupplyRowBtn && supplyRowsContainer) {
         addSupplyRowBtn.addEventListener("click", function () {
             var firstRow = supplyRowsContainer.querySelector("tr.supply-item-row");
@@ -59,6 +82,7 @@ document.addEventListener("DOMContentLoaded", function () {
                 else el.value = "";
             });
             supplyRowsContainer.appendChild(clone);
+            updateSupplyDraftTotal();
         });
 
         supplyRowsContainer.addEventListener("click", function (ev) {
@@ -73,8 +97,44 @@ document.addEventListener("DOMContentLoaded", function () {
                         else el.value = "";
                     });
                 }
+                updateSupplyDraftTotal();
             }
         });
+
+        supplyRowsContainer.addEventListener("input", function (ev) {
+            var target = ev.target;
+            if (!target) return;
+            var row = target.closest("tr.supply-item-row");
+            if (!row) return;
+            var rate = supplyForm ? parseFloat(supplyForm.getAttribute("data-usd-rate")) : NaN;
+            var rubEl = row.querySelector(".supply-price-rub");
+            var usdEl = row.querySelector(".supply-price-usd");
+
+            if (target.classList.contains("supply-price-rub") && usdEl) {
+                var rawRub = String(target.value).trim().replace(",", ".");
+                if (rawRub === "") {
+                    usdEl.value = "";
+                } else {
+                    var rubVal = parseFloat(rawRub);
+                    if (!Number.isNaN(rubVal) && rubVal >= 0 && !Number.isNaN(rate) && rate > 0) {
+                        usdEl.value = (rubVal / rate).toFixed(2);
+                    }
+                }
+            } else if (target.classList.contains("supply-price-usd") && rubEl) {
+                var rawUsd = String(target.value).trim().replace(",", ".");
+                if (rawUsd === "") {
+                    rubEl.value = "";
+                } else {
+                    var usdVal = parseFloat(rawUsd);
+                    if (!Number.isNaN(usdVal) && usdVal >= 0 && !Number.isNaN(rate) && rate > 0) {
+                        rubEl.value = (usdVal * rate).toFixed(2);
+                    }
+                }
+            }
+            updateSupplyDraftTotal();
+        });
+
+        updateSupplyDraftTotal();
     }
 
     // 4. Касса: отображение возраста/бонусов покупателя и доступности списания

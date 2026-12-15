@@ -5,17 +5,23 @@
 <div class="page-head">
     <div class="page-head-titles">
         <h1>Поставки и приходные накладные</h1>
-        <p class="page-subtitle">Оформление поступления кег, продуктов и тары с транзакционным пополнением склада</p>
+        <p class="page-subtitle">Приемка товаров на склад с автоматическим пересчетом закупочных цен между ₽ и $</p>
     </div>
 </div>
+
+{% include "_project_api.html" %}
 
 <div class="page-body supplies-grid">
     <!-- Левая колонка: Оформление новой накладной -->
     <section class="panel">
         <div class="panel-header">
             <h2 class="panel-title">Новая приходная накладная</h2>
+            <span class="muted">Ввод в ₽ или $ с автоконвертацией</span>
         </div>
-        <form method="post" action="{{ url_for('supplies_create') }}"
+        <form id="supply-create-form"
+              method="post"
+              action="{{ url_for('supplies_create') }}"
+              data-usd-rate="{{ rate_info.rate if rate_info and rate_info.rate else '' }}"
               style="display: flex; flex-direction: column; flex: 1 1 0%; min-height: 0;">
             <div class="panel-subbar">
                 <div class="form-grid-2" style="margin-bottom: 6px;">
@@ -53,12 +59,13 @@
             </div>
 
             <div class="table-scroll" tabindex="0" role="region" aria-label="Строки новой поставки" data-scroll-key="supplies_draft">
-                <table class="data-table">
+                <table class="data-table supply-draft-table">
                     <thead>
                         <tr>
                             <th>Позиция склада</th>
                             <th>Кол-во</th>
                             <th>Цена (₽)</th>
+                            <th>Цена ($)</th>
                             <th>Годен до</th>
                             <th></th>
                         </tr>
@@ -67,17 +74,18 @@
                         {% for i in range(3) %}
                             <tr class="supply-item-row">
                                 <td>
-                                    <select name="stock_item_id">
+                                    <select name="stock_item_id" aria-label="Позиция склада">
                                         <option value="">— Выберите —</option>
                                         {% for st in stock_items %}
                                             <option value="{{ st.stock_item_id }}">{{ st.name }} ({{ st.unit }})</option>
                                         {% endfor %}
                                     </select>
                                 </td>
-                                <td><input type="number" name="quantity" step="0.01" min="0.01" class="qty-input" placeholder="0"></td>
-                                <td><input type="number" name="purchase_price" step="0.01" min="0" class="qty-input" placeholder="0"></td>
-                                <td><input type="date" name="expiration_date"></td>
-                                <td><button type="button" class="btn btn-sm btn-danger btn-remove-supply-row">×</button></td>
+                                <td><input type="number" name="quantity" step="0.01" min="0.01" class="supply-qty" placeholder="0" aria-label="Количество"></td>
+                                <td><input type="number" name="purchase_price" step="0.01" min="0" class="supply-price-rub" placeholder="0.00" aria-label="Цена в рублях"></td>
+                                <td><input type="number" name="purchase_price_usd" step="0.01" min="0" class="supply-price-usd" placeholder="0.00" aria-label="Цена в долларах"></td>
+                                <td><input type="date" name="expiration_date" class="supply-exp" aria-label="Срок годности"></td>
+                                <td><button type="button" class="btn btn-sm btn-danger btn-remove-supply-row" aria-label="Удалить строку">×</button></td>
                             </tr>
                         {% endfor %}
                     </tbody>
@@ -86,6 +94,7 @@
 
             <div class="panel-footer form-inline" style="justify-content: space-between;">
                 <button type="button" id="btn-add-supply-row" class="btn btn-sm">Добавить строку</button>
+                <span id="supply-draft-total" class="api-extra-text">Итого: 0.00 ₽{% if rate_info and rate_info.rate %} (≈ 0.00 $){% endif %}</span>
                 <button type="submit" class="btn btn-primary">Провести поставку</button>
             </div>
         </form>
@@ -118,7 +127,12 @@
                                 <div><strong>{{ sp.supplier_name }}</strong></div>
                                 <div class="muted">{{ sp.employee_name }}</div>
                             </td>
-                            <td class="num"><strong>{{ sp.total_cost | money }}</strong></td>
+                            <td class="num">
+                                <div><strong>{{ sp.total_cost | money }}</strong></div>
+                                {% if rate_info and rate_info.rate %}
+                                    <div class="muted">≈ {{ "%.2f"|format((sp.total_cost | float) / rate_info.rate) }} $</div>
+                                {% endif %}
+                            </td>
                             <td>
                                 {% if sp.status == 'Принята' %}
                                     <span class="badge badge-ok">{{ sp.status }}</span>
@@ -147,7 +161,12 @@
                                                 <tr>
                                                     <td>{{ l.stock_item_name }}</td>
                                                     <td class="num">{{ l.quantity | qty }} {{ l.unit }}</td>
-                                                    <td class="num">{{ l.line_cost | money }}</td>
+                                                    <td class="num">
+                                                        <div>{{ l.line_cost | money }}</div>
+                                                        {% if rate_info and rate_info.rate %}
+                                                            <div class="muted">≈ {{ "%.2f"|format((l.line_cost | float) / rate_info.rate) }} $</div>
+                                                        {% endif %}
+                                                    </td>
                                                 </tr>
                                             {% endfor %}
                                         </tbody>

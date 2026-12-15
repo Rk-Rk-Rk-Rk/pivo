@@ -658,30 +658,37 @@ def test_real_threaded_http_requests(app):
         thread.join(timeout=5)
 
 
-def test_order_detail_external_api_modes(client, db):
-    order_before = Decimal(db.query_scalar("SELECT [total_amount] FROM [orders] WHERE [order_id] = 1"))
-
-    # Без ?extra=1 внешний API не вызывается
+def test_order_detail_no_external_api(client):
     with patch("web.project_api.requests.get") as mock_get:
-        r_plain = client.get("/orders/1")
-        assert r_plain.status_code == 200
-        body_plain = r_plain.get_data(as_text=True)
-        assert "Рассчитать сумму в USD" in body_plain
-        assert "Учебный пример" not in body_plain
+        r = client.get("/orders/1")
+        assert r.status_code == 200
+        body = r.get_data(as_text=True)
+        assert "Позиции чека №1" in body
+        assert "Курс ЦБ РФ" not in body
+        assert "Обновить курс ЦБ РФ" not in body
+        assert "Рассчитать сумму в USD" not in body
         mock_get.assert_not_called()
 
-    # 1) Режим demo
+
+def test_supplies_external_api_and_usd_conversion(client, db):
+    # 1) Режим demo: /supplies и /supplies?extra=1
     with patch.object(project_api, "MODE", "demo"), patch("web.project_api.requests.get") as mock_get:
-        r_demo = client.get("/orders/1?extra=1")
+        r_demo = client.get("/supplies")
         assert r_demo.status_code == 200
         body_demo = r_demo.get_data(as_text=True)
         assert "Учебный пример" in body_demo
-        assert "USD" in body_demo
+        assert "1 USD = 95.00 ₽" in body_demo
+        assert 'name="purchase_price_usd"' in body_demo
+        assert "≈" in body_demo and "$" in body_demo
+
+        r_demo_extra = client.get("/supplies?extra=1")
+        assert r_demo_extra.status_code == 200
+        assert "1 USD = 95.00 ₽" in r_demo_extra.get_data(as_text=True)
         mock_get.assert_not_called()
 
     # 2) Режим offline
     with patch.object(project_api, "MODE", "offline"), patch("web.project_api.requests.get") as mock_get:
-        r_off = client.get("/orders/1?extra=1")
+        r_off = client.get("/supplies?extra=1")
         assert r_off.status_code == 200
         body_off = r_off.get_data(as_text=True)
         assert 'role="alert"' in body_off
@@ -692,19 +699,39 @@ def test_order_detail_external_api_modes(client, db):
     with patch.object(project_api, "MODE", "live"), patch("web.project_api.requests.get") as mock_get:
         mock_get.return_value.json.return_value = {
             "Date": "2026-12-15T11:30:00+03:00",
-            "Valute": {"USD": {"Value": 92.0}},
+            "Valute": {"USD": {"Value": 90.0}},
         }
-        r_live = client.get("/orders/1?extra=1")
+        r_live = client.get("/supplies?extra=1")
         assert r_live.status_code == 200
         body_live = r_live.get_data(as_text=True)
         assert "Учебный пример" not in body_live
+        assert "1 USD = 90.00 ₽" in body_live
         assert "ЦБ РФ (cbr-xml-daily.ru)" in body_live
-        assert "https://www.cbr-xml-daily.ru/" in body_live
-        assert "5.00 USD" in body_live
 
-    # Сумма заказа в БД осталась неизменной
-    order_after = Decimal(db.query_scalar("SELECT [total_amount] FROM [orders] WHERE [order_id] = 1"))
-    assert order_after == order_before
+    # 4) Серверный фолбэк: отправка цены только в USD (purchase_price пусто)
+    qty6_before = float(db.query_scalar("SELECT [current_qty] FROM [stock_items] WHERE [stock_item_id] = 6"))
+    with patch.object(project_api, "MODE", "demo"):
+        r_usd_post = client.post(
+            "/supplies/create",
+            data={
+                "supplier_id": "2",
+                "employee_id": "4",
+                "status": "Принята",
+                "stock_item_id": ["6"],
+                "quantity": ["2"],
+                "purchase_price": [""],
+                "purchase_price_usd": ["10.00"],
+                "expiration_date": [""],
+            },
+            follow_redirects=True,
+        )
+        assert r_usd_post.status_code == 200
+        # 10.00 USD * 95.00 = 950.00 ₽ за ед., 2 * 950.00 = 1900.00 ₽
+        assert "1900.00" in r_usd_post.get_data(as_text=True)
+
+    last_sup = db.query_one("SELECT TOP 1 * FROM [supplies] ORDER BY [supply_id] DESC")
+    assert Decimal(last_sup["total_cost"]) == Decimal("1900.00")
+    assert float(db.query_scalar("SELECT [current_qty] FROM [stock_items] WHERE [stock_item_id] = 6")) == pytest.approx(qty6_before + 2.0)
 
 
 # ----------------------------------------------------------------------
