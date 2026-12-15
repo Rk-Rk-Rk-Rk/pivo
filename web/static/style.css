@@ -281,8 +281,30 @@ a:hover {
 }
 
 .supplies-grid {
-    grid-template-columns: 0.95fr 1.25fr;
+    grid-template-columns: 1.08fr 1.12fr;
     grid-template-rows: minmax(0, 1fr);
+}
+
+.supply-draft-table th,
+.supply-draft-table td {
+    padding: 5px 5px;
+}
+
+.supply-draft-table select {
+    max-width: 165px;
+}
+
+input.supply-qty {
+    width: 54px !important;
+}
+
+input.supply-price-rub,
+input.supply-price-usd {
+    width: 68px !important;
+}
+
+input.supply-exp {
+    width: 112px !important;
 }
 
 .dir-grid {

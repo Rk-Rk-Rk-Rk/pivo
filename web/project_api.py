@@ -7,6 +7,11 @@ import requests
 
 MODE = os.getenv("API_MODE", "demo")
 
+CBR_DAILY_URL = "https://www.cbr-xml-daily.ru/daily_json.js"
+CBR_SOURCE_NAME = "ЦБ РФ (cbr-xml-daily.ru)"
+CBR_SOURCE_URL = "https://www.cbr-xml-daily.ru/"
+CBR_SAMPLE = {"Date": "2026-12-15T11:30:00+03:00", "Valute": {"USD": {"Value": 95.0}}}
+
 
 def get_json(url, params, sample):
     if MODE == "demo":
@@ -20,6 +25,16 @@ def get_json(url, params, sample):
     return result.json()
 
 
+def _error_message(exc: Exception) -> str:
+    if isinstance(exc, requests.Timeout):
+        return "Время ожидания истекло. Повторите позже."
+    if isinstance(exc, (KeyError, ValueError, TypeError, InvalidOperation)):
+        return "Дополнительные данные недоступны."
+    if isinstance(exc, requests.RequestException):
+        return "Нет связи с внешним сервисом."
+    raise exc
+
+
 def load_extra(provider, *args):
     try:
         text, source, url = provider(*args)
@@ -30,24 +45,19 @@ def load_extra(provider, *args):
             demo=MODE == "demo",
             error=None,
         )
-    except requests.Timeout:
-        message = "Время ожидания истекло. Повторите позже."
-    except (KeyError, ValueError, TypeError, InvalidOperation):
-        message = "Дополнительные данные недоступны."
-    except requests.RequestException:
-        message = "Нет связи с внешним сервисом."
-    return {"error": message}
+    except (
+        requests.Timeout,
+        requests.RequestException,
+        KeyError,
+        ValueError,
+        TypeError,
+        InvalidOperation,
+    ) as exc:
+        return {"error": _error_message(exc)}
 
 
-def price_rub_usd(price_rub):
-    amount = Decimal(str(price_rub))
-    if not amount.is_finite() or not 0 <= amount <= 10**12:
-        raise ValueError()
-    data = get_json(
-        "https://www.cbr-xml-daily.ru/daily_json.js",
-        {},
-        {"Date": "2026-12-15T11:30:00+03:00", "Valute": {"USD": {"Value": 95.0}}},
-    )
+def _fetch_cbr_usd_rate() -> tuple[Decimal, str]:
+    data = get_json(CBR_DAILY_URL, {}, CBR_SAMPLE)
     raw_date = data["Date"]
     if not isinstance(raw_date, str) or len(raw_date.strip()) < 10:
         raise ValueError()
@@ -58,9 +68,48 @@ def price_rub_usd(price_rub):
     rate = Decimal(str(raw_rate))
     if not rate.is_finite() or not 0 < rate < 10000:
         raise ValueError()
+    return rate, date_str
+
+
+def usd_rate():
+    rate, date_str = _fetch_cbr_usd_rate()
+    text = f"1 USD = {rate:.2f} ₽ (курс ЦБ РФ на {date_str})"
+    return text, CBR_SOURCE_NAME, CBR_SOURCE_URL
+
+
+def load_usd_rate():
+    try:
+        rate, date_str = _fetch_cbr_usd_rate()
+        return {
+            "rate": float(rate),
+            "date": date_str,
+            "demo": MODE == "demo",
+            "error": None,
+        }
+    except (
+        requests.Timeout,
+        requests.RequestException,
+        KeyError,
+        ValueError,
+        TypeError,
+        InvalidOperation,
+    ) as exc:
+        return {
+            "rate": None,
+            "date": None,
+            "demo": MODE == "demo",
+            "error": _error_message(exc),
+        }
+
+
+def price_rub_usd(price_rub):
+    amount = Decimal(str(price_rub))
+    if not amount.is_finite() or not 0 <= amount <= 10**12:
+        raise ValueError()
+    rate, date_str = _fetch_cbr_usd_rate()
     usd = amount / rate
     text = f"≈ {usd:.2f} USD (курс ЦБ РФ {rate:.2f} ₽ на {date_str})"
-    return text, "ЦБ РФ (cbr-xml-daily.ru)", "https://www.cbr-xml-daily.ru/"
+    return text, CBR_SOURCE_NAME, CBR_SOURCE_URL
 
 
 def weather(lat, lon):

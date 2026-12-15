@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import datetime
 import os
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 from typing import Any
 
 from flask import (
@@ -329,23 +329,17 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
 
     @app.route("/orders/<int:order_id>")
     def order_detail(order_id: int) -> Any:
-        from .project_api import load_extra, price_rub_usd
-
         db = get_db()
         order, items = services.get_order_detail(db, order_id)
         if not order:
             flash(f"Заказ №{order_id} не найден.", "error")
             return redirect(url_for("orders_list"))
-        extra = None
-        if request.args.get("extra") == "1":
-            extra = load_extra(price_rub_usd, order["total_amount"])
         return render_template(
             "order_detail.html",
             active_nav="orders",
             order=order,
             items=items,
             order_statuses=services.ORDER_STATUSES,
-            extra=extra,
         )
 
     @app.post("/orders/<int:order_id>/status")
@@ -635,11 +629,15 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
 
     @app.route("/supplies")
     def supplies_page() -> str:
+        from .project_api import load_extra, load_usd_rate, usd_rate
+
         db = get_db()
         supplies, items_map = services.list_supplies_with_items(db)
         suppliers = services.list_directory_rows(db, "suppliers")
         employees = services.list_directory_rows(db, "employees")
         stock_items = services.list_stock_items(db)
+        rate_info = load_usd_rate()
+        extra = load_extra(usd_rate) if request.args.get("extra") == "1" else None
         return render_template(
             "supplies.html",
             active_nav="supplies",
@@ -649,10 +647,14 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
             employees=[e for e in employees if e["is_active"]],
             stock_items=stock_items,
             supply_statuses=services.SUPPLY_STATUSES,
+            rate_info=rate_info,
+            extra=extra,
         )
 
     @app.post("/supplies/create")
     def supplies_create() -> Any:
+        from .project_api import load_usd_rate
+
         db = get_db()
         try:
             supplier_id = parse_int(request.form.get("supplier_id"), "Поставщик", min_val=1)
@@ -665,24 +667,54 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
             raw_stocks = request.form.getlist("stock_item_id")
             raw_qtys = request.form.getlist("quantity")
             raw_prices = request.form.getlist("purchase_price")
+            raw_prices_usd = request.form.getlist("purchase_price_usd")
             raw_exps = request.form.getlist("expiration_date")
 
-            row_count = max(len(raw_stocks), len(raw_qtys), len(raw_prices), len(raw_exps))
+            row_count = max(
+                len(raw_stocks),
+                len(raw_qtys),
+                len(raw_prices),
+                len(raw_prices_usd),
+                len(raw_exps),
+            )
+            cached_rate_info: dict[str, Any] | None = None
             parsed_items: list[dict[str, Any]] = []
             for i in range(row_count):
                 s_val = raw_stocks[i].strip() if i < len(raw_stocks) else ""
                 q_val = raw_qtys[i].strip() if i < len(raw_qtys) else ""
                 p_val = raw_prices[i].strip() if i < len(raw_prices) else ""
+                pu_val = raw_prices_usd[i].strip() if i < len(raw_prices_usd) else ""
                 e_val = raw_exps[i].strip() if i < len(raw_exps) else ""
-                if not s_val and not q_val and not p_val:
+                if not s_val and not q_val and not p_val and not pu_val:
                     continue
                 sid = parse_int(s_val, f"Товар (строка {i + 1})", min_val=1)
                 qty = parse_float(
                     q_val, f"Количество (строка {i + 1})", min_val=0.0, exclusive_min=True
                 )
-                price = parse_decimal(
-                    p_val, f"Закупочная цена (строка {i + 1})", min_val=Decimal("0.00")
-                )
+                if p_val:
+                    price = parse_decimal(
+                        p_val, f"Закупочная цена (строка {i + 1})", min_val=Decimal("0.00")
+                    )
+                elif pu_val:
+                    usd_price = parse_decimal(
+                        pu_val,
+                        f"Закупочная цена в USD (строка {i + 1})",
+                        min_val=Decimal("0.00"),
+                    )
+                    if cached_rate_info is None:
+                        cached_rate_info = load_usd_rate()
+                    if not cached_rate_info.get("rate"):
+                        raise ServiceValidationError(
+                            cached_rate_info.get("error")
+                            or "Не удалось получить курс USD для пересчета закупочной цены."
+                        )
+                    price = (usd_price * Decimal(str(cached_rate_info["rate"]))).quantize(
+                        Decimal("0.01"), rounding=ROUND_HALF_UP
+                    )
+                else:
+                    price = parse_decimal(
+                        "", f"Закупочная цена (строка {i + 1})", min_val=Decimal("0.00")
+                    )
                 exp_dt = parse_date(e_val, f"Срок годности (строка {i + 1})", required=False)
                 parsed_items.append(
                     {
