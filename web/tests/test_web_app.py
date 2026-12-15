@@ -11,10 +11,12 @@ import shutil
 import threading
 import urllib.request
 from decimal import Decimal
+from unittest.mock import patch
 
 import pytest
 from werkzeug.serving import make_server
 
+from web import project_api
 from web.app import create_app
 from web.db import AccessDb
 from web.services import DB_TABLES, SAVED_QUERIES
@@ -654,6 +656,55 @@ def test_real_threaded_http_requests(app):
         server.shutdown()
         server.server_close()
         thread.join(timeout=5)
+
+
+def test_order_detail_external_api_modes(client, db):
+    order_before = Decimal(db.query_scalar("SELECT [total_amount] FROM [orders] WHERE [order_id] = 1"))
+
+    # Без ?extra=1 внешний API не вызывается
+    with patch("web.project_api.requests.get") as mock_get:
+        r_plain = client.get("/orders/1")
+        assert r_plain.status_code == 200
+        body_plain = r_plain.get_data(as_text=True)
+        assert "Рассчитать сумму в USD" in body_plain
+        assert "Учебный пример" not in body_plain
+        mock_get.assert_not_called()
+
+    # 1) Режим demo
+    with patch.object(project_api, "MODE", "demo"), patch("web.project_api.requests.get") as mock_get:
+        r_demo = client.get("/orders/1?extra=1")
+        assert r_demo.status_code == 200
+        body_demo = r_demo.get_data(as_text=True)
+        assert "Учебный пример" in body_demo
+        assert "USD" in body_demo
+        mock_get.assert_not_called()
+
+    # 2) Режим offline
+    with patch.object(project_api, "MODE", "offline"), patch("web.project_api.requests.get") as mock_get:
+        r_off = client.get("/orders/1?extra=1")
+        assert r_off.status_code == 200
+        body_off = r_off.get_data(as_text=True)
+        assert 'role="alert"' in body_off
+        assert "Время ожидания истекло" in body_off
+        mock_get.assert_not_called()
+
+    # 3) Режим live (мок HTTP)
+    with patch.object(project_api, "MODE", "live"), patch("web.project_api.requests.get") as mock_get:
+        mock_get.return_value.json.return_value = {
+            "Date": "2026-12-15T11:30:00+03:00",
+            "Valute": {"USD": {"Value": 92.0}},
+        }
+        r_live = client.get("/orders/1?extra=1")
+        assert r_live.status_code == 200
+        body_live = r_live.get_data(as_text=True)
+        assert "Учебный пример" not in body_live
+        assert "ЦБ РФ (cbr-xml-daily.ru)" in body_live
+        assert "https://www.cbr-xml-daily.ru/" in body_live
+        assert "5.00 USD" in body_live
+
+    # Сумма заказа в БД осталась неизменной
+    order_after = Decimal(db.query_scalar("SELECT [total_amount] FROM [orders] WHERE [order_id] = 1"))
+    assert order_after == order_before
 
 
 # ----------------------------------------------------------------------

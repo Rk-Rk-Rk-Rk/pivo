@@ -329,17 +329,23 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
 
     @app.route("/orders/<int:order_id>")
     def order_detail(order_id: int) -> Any:
+        from .project_api import load_extra, price_rub_usd
+
         db = get_db()
         order, items = services.get_order_detail(db, order_id)
         if not order:
             flash(f"Заказ №{order_id} не найден.", "error")
             return redirect(url_for("orders_list"))
+        extra = None
+        if request.args.get("extra") == "1":
+            extra = load_extra(price_rub_usd, order["total_amount"])
         return render_template(
             "order_detail.html",
             active_nav="orders",
             order=order,
             items=items,
             order_statuses=services.ORDER_STATUSES,
+            extra=extra,
         )
 
     @app.post("/orders/<int:order_id>/status")

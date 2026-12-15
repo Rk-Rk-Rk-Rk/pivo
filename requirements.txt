@@ -1,3 +1,4 @@
 Flask>=3.1
 pywin32>=312
 pytest>=9.0
+requests>=2.31

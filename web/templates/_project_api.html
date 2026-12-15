@@ -1,0 +1,25 @@
+<section aria-label="Внешние данные" class="panel api-extra-panel">
+    <div class="api-extra-row">
+        <div class="api-extra-info">
+            <h3 class="panel-title">Внешний расчет (курс ЦБ РФ)</h3>
+            {% if extra %}
+                {% if extra.error %}
+                    <span class="alert-inline danger" role="alert">{{ extra.error }}</span>
+                {% else %}
+                    {% if extra.demo %}
+                        <span class="badge badge-warn">Учебный пример</span>
+                    {% endif %}
+                    <span class="api-extra-text">{{ extra.text }}</span>
+                    {% if not extra.demo %}
+                        <a href="{{ extra.url }}" target="_blank" rel="noopener" class="muted">{{ extra.source }}</a>
+                    {% endif %}
+                {% endif %}
+            {% else %}
+                <span class="muted">Справочный пересчет суммы чека в доллары США (без изменения суммы в БД)</span>
+            {% endif %}
+        </div>
+        <form method="get" class="form-inline">
+            <button type="submit" name="extra" value="1" class="btn btn-sm">Рассчитать сумму в USD</button>
+        </form>
+    </div>
+</section>
