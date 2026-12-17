@@ -5,7 +5,7 @@ from decimal import Decimal, InvalidOperation
 
 import requests
 
-MODE = os.getenv("API_MODE", "demo")
+MODE = os.getenv("API_MODE", "live")
 
 CBR_DAILY_URL = "https://www.cbr-xml-daily.ru/daily_json.js"
 CBR_SOURCE_NAME = "ЦБ РФ (cbr-xml-daily.ru)"
