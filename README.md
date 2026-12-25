@@ -30,8 +30,6 @@
 
 Стек: **Python 3.14**, **Flask 3.1.3**, **HTML5 / CSS3 / JavaScript** (11 шаблонов Jinja2, полностью локальная статика), **pywin32 (ADODB / ACE.OLEDB.16.0)**, **Microsoft Access (`.accdb`)**, **API ЦБ РФ** (`cbr-xml-daily.ru`).
 
-![Архитектура приложения](diagram_arch.png)
-
 ---
 
 ## 3. База данных (UML-диаграмма)
